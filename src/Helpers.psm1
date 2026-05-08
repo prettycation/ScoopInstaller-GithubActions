@@ -114,7 +114,7 @@ function Initialize-NeededConfiguration {
     scoop config USE_EXTERNAL_7ZIP $true
 
     # Log all environment variables
-    Write-LogInfo 'Environment' (Get-EnvironmentVariable)
+    # Write-LogInfo 'Environment' (Get-EnvironmentVariable)
 }
 
 function Get-Manifest {
