@@ -224,11 +224,36 @@ function Initialize-Issue {
     }
 
     $problematicName, $problematicVersion, $problem = Resolve-IssueTitle $title
-    if (($null -eq $problematicName) -or
-        ($null -eq $problematicVersion) -or
-        ($null -eq $problem)
-    ) {
-        Write-LogInfo 'Not compatible issue title'
+
+    switch -Regex ($problem) {
+        'hash check' {
+
+        }
+        'download.*failed' {
+
+        }
+        '(decompress|extract).*error' {
+
+        }
+        default {
+            Write-LogInfo 'Not compatible issue title'
+            return
+        }
+    }
+
+    if ($null -eq $problematicName -or $null -eq $problematicVersion) {
+        $missing = if ($null -eq $problematicName) { 'manifest name' } else { 'manifest version' }
+        Add-Comment -ID $id -AppendLogLink -Message @(
+            '- Your issue title is not compatible with the bot.',
+            "- It is not possible to determine the $missing from the issue title.",
+            '- Please create a new one with the correct title format.',
+            '',
+            "   - format: ``package@version: <issue type>``",
+            "   - example: ``abgox.PSCompletions@6.7.0: hash check failed``"
+        )
+        Add-Label -Id $id -Label 'invalid'
+        Remove-Label -Id $id -Label 'verify'
+        Close-Issue -ID $id
         return
     }
 
