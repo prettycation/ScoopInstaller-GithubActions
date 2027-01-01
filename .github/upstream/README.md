@@ -21,7 +21,7 @@ Check both jobs in [CI](../workflows/ci.yml). Approve a pending bot PR run when 
 
 Work in a separate branch with the official release tag fetched from ScoopInstaller/GithubActions. Verify the release commit first. For a new release, restore the managed files from that commit, reapply the patch and resolve any conflicts. Keep fork maintenance files under `.github/`.
 
-From the repository root, stage the two edited modules and regenerate the patch. Use Git Bash or Bash with LF line endings.
+From the repository root, stage the two edited modules and regenerate the patch. Use Bash in a checkout created with `git clone -c core.autocrlf=false` to preserve LF line endings.
 
 ```bash
 tag="v$(cat version.txt)"

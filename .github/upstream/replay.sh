@@ -14,7 +14,7 @@ for tag in "$current" "$target"; do
 done
 
 fetch_tag() {
-  git fetch --quiet --no-tags --no-recurse-submodules "$upstream" "refs/tags/$1"
+  git fetch --quiet --no-tags --no-recurse-submodules "$upstream" "refs/tags/$1" || return 1
   git rev-parse --verify 'FETCH_HEAD^{commit}'
 }
 # A fresh Actions checkout has no upstream history. Resolve and verify the pin first.
