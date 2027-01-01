@@ -1,5 +1,4 @@
 Join-Path $PSScriptRoot '..\Helpers.psm1' | Import-Module
-Join-Path $PSScriptRoot 'Issue' | Get-ChildItem -Filter '*.psm1' | Select-Object -ExpandProperty Fullname | Import-Module
 
 function Invoke-Git {
     param(
@@ -29,7 +28,7 @@ function Test-Hash {
         $outputH = @("Exception occurred: $($_.Exception.Message)", "$($_.ScriptStackTrace)")
     }
 
-    Write-LogInfo 'Output' $outputH
+    Write-Verbose ($outputH -join '`r`n')
 
     if (($outputH[-2] -like 'OK') -and ($outputH[-1] -like 'Writing*')) {
         Write-LogInfo 'Cannot reproduce.'
@@ -97,7 +96,7 @@ function Test-Hash {
 
             Write-LogInfo 'PR ID' $prID
             # Update PR description
-            Invoke-GithubRequest "repos/$REPOSITORY/pulls/$prID" -Method Patch -Body @{ 'body' = (@("- Closes #$IssueID", $pr.body) -join "`r`n") }
+            $resp = Invoke-GithubRequest "repos/$REPOSITORY/pulls/$prID" -Method Patch -Body @{ 'body' = (@("- Closes #$IssueID", $pr.body) -join "`r`n") }
             Add-Label -ID $IssueID -Label 'duplicate'
         } else {
             Write-LogInfo 'Git Status:'
@@ -109,7 +108,6 @@ function Test-Hash {
             # Try direct push
             try {
                 Write-LogInfo 'Commiting fix directly'
-                Invoke-Git -GitArgs @('pull', '--rebase', 'origin', $masterBranch)
                 Invoke-Git -GitArgs @('push')
             } catch {
                 Write-LogInfo 'Direct push failed. Probably protected branch. Will try to create PR instead.'
@@ -137,7 +135,7 @@ function Test-Hash {
                     Write-LogInfo 'Creating PR'
 
                     # Create new PR
-                    Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls" -Method Post -Body @{
+                    $resp = Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls" -Method Post -Body @{
                         'title' = $titleToBePosted
                         'base'  = $masterBranch
                         'head'  = $branch
@@ -204,6 +202,103 @@ function Test-Downloading {
     }
 }
 
+function Show-ExtractionHelpDoc {
+    param (
+        [Parameter(Mandatory = $true)]
+        [Int] $IssueID,
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string] $IssueBody
+    )
+
+    # Tips from Scoop common known issues:
+    # https://github.com/ScoopInstaller/Scoop/issues/6378
+    $tips = [Ordered] @{
+        '7zip'    = @(
+            '- 7zip package decompression/extraction error',
+            'Make sure you have the latest version of `7zip` installed:',
+            '  ```',
+            '  scoop update 7zip',
+            '  ```',
+            '  If you have enabled `use_external_7zip`, update it using the appropriate method for your setup.'
+        )
+        'msi'     = @(
+            '- MSI package decompression/extraction error',
+            '  - If you are using default MSI extractor (msiexec):',
+            '  This is usually caused by a msiexec process exception, try one of them:',
+            '    - Switch to alternative MSI extractor then retry: `scoop config use_lessmsi true` (Default: false).',
+            '    - Resolve the msiexec exception/occupation then retry, if you know about it.',
+            '    - Restart the PC then retry.',
+            '',
+            '    Learn more: https://learn.microsoft.com/en-us/windows/win32/msi/error-codes',
+            '  - If you are using alternative MSI extractor (lessmsi):',
+            '    - Switch to default MSI extractor then retry: `scoop config use_lessmsi false` (Default: false).'
+        )
+        'innounp' = @(
+            '- Inno Setup package decompression/extraction error',
+            'Make sure you have the latest version of `innounp` or `innounp-unicode` installed:',
+            '  ```',
+            '  scoop update innounp -f',
+            '  ```',
+            '  ```',
+            '  scoop update innounp-unicode -f',
+            '  ```',
+            '> [!NOTE]',
+            '> Innounp was previously incorrectly updated to version [2025](https://github.com/ScoopInstaller/Main/commit/64a7d914ab). Since this version number is higher than the actual latest version, it prevents automatic updates. If you are on this version, please run `scoop update innounp -f`.',
+            '',
+            '> [!IMPORTANT]',
+            '> **Sometimes, the latest version of innounp may not support unpacking the latest Inno Setup packages.**',
+            '> **You might need to wait for an upstream update of innounp.**',
+            '> See: https://github.com/jrathlev/InnoUnpacker-Windows-GUI?tab=readme-ov-file#inspect-and-unpack-innosetup-archives'
+        )
+        'dark'    = @(
+            '- WiX package decompression/extraction error',
+            'Make sure you have the latest version of `dark` installed:',
+            '  ```',
+            '  scoop update dark',
+            '  ```'
+        )
+    }
+
+    $tipHead = @(
+        'Decompression/extraction errors can be caused by various reasons. Here are some common solutions you can try:'
+    )
+
+    $tipTail = @(
+        'If none of the above solutions work, it may be caused by other reasons like:',
+        '- Extraction blocked by antivirus.',
+        '- Extraction failed due to insufficient disk space.',
+        '- Extraction method outdated due to changes in upstream package type or structure. May need a manual fix for manifest.',
+        '- ...',
+        '',
+        'If the problem persists, please keep this issue open and paste the log content from the failed installation, if available.',
+        'This will help us diagnose and resolve the issue more effectively.',
+        '> [!WARNING]',
+        '> If you are using an unofficial Scoop-Core with an official bucket,',
+        '> the decompress error may be caused by significant differences between the official and unofficial cores.',
+        '> In this case, please try switching to the official [Scoop-Core](https://github.com/ScoopInstaller/Scoop) instead.'
+    )
+
+    $tipContent = @()
+
+    switch -Regex ($IssueBody) {
+        '7zip' { $tipContent += $tips['7zip']; $tipContent += '' }
+        'msi' { $tipContent += $tips['msi']; $tipContent += '' }
+        'innounp' { $tipContent += $tips['innounp']; $tipContent += '' }
+        'dark' { $tipContent += $tips['dark']; $tipContent += '' }
+        default {
+            $tips.Values | ForEach-Object {
+                $tipContent += $_
+                $tipContent += ''
+            }
+        }
+    }
+
+    $message = $tipHead + $tipContent + $tipTail
+
+    Add-Comment -ID $IssueID -Message $message
+}
+
 function Initialize-Issue {
     Write-LogInfo 'Issue initialized'
 
@@ -224,36 +319,11 @@ function Initialize-Issue {
     }
 
     $problematicName, $problematicVersion, $problem = Resolve-IssueTitle $title
-
-    switch -Regex ($problem) {
-        'hash check' {
-
-        }
-        'download.*failed' {
-
-        }
-        '(decompress|extract).*error' {
-
-        }
-        default {
-            Write-LogInfo 'Not compatible issue title'
-            return
-        }
-    }
-
-    if ($null -eq $problematicName -or $null -eq $problematicVersion) {
-        $missing = if ($null -eq $problematicName) { 'manifest name' } else { 'manifest version' }
-        Add-Comment -ID $id -AppendLogLink -Message @(
-            '- Your issue title is not compatible with the bot.',
-            "- It is not possible to determine the $missing from the issue title.",
-            '- Please create a new one with the correct title format.',
-            '',
-            "   - format: ``package@version: <issue type>``",
-            "   - example: ``abgox.PSCompletions@6.7.0: hash check failed``"
-        )
-        Add-Label -Id $id -Label 'invalid'
-        Remove-Label -Id $id -Label 'verify'
-        Close-Issue -ID $id
+    if (($null -eq $problematicName) -or
+        ($null -eq $problematicVersion) -or
+        ($null -eq $problem)
+    ) {
+        Write-LogInfo 'Not compatible issue title'
         return
     }
 

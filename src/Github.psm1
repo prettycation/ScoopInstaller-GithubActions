@@ -61,7 +61,7 @@ function Add-Comment {
         $Message += "`r`n[_Check the full log for details._]($(Get-LogURL -UseCache:$true))"
     }
 
-    return Invoke-GithubRequest -Query "repos/$REPOSITORY/issues/$ID/comments" -Method Post -Body @{ 'body' = ($Message -join "`r`n") }
+    $resp = Invoke-GithubRequest -Query "repos/$REPOSITORY/issues/$ID/comments" -Method Post -Body @{ 'body' = ($Message -join "`r`n") }
 }
 
 function Get-AllChangedFilesInPR {
@@ -79,13 +79,15 @@ function Get-AllChangedFilesInPR {
         [Int] $ID,
         [Switch] $Filter
     )
+    $files = @()
     $filesno = ((Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls/$ID").Content | ConvertFrom-Json).changed_files
     if ($filesno -le 100) {
-        $files = (Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls/$ID/files?per_page=$filesno").Content | ConvertFrom-Json
+        $chunk = (Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls/$ID/files?per_page=$filesno").Content | ConvertFrom-Json
+        $files += @($chunk)
     } else {
-        $files = @()
         for ($i = 1; $i -lt ($filesno / 100) + 1; $i++) {
-            $files += (Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls/$ID/files?per_page=100&page=$i").Content | ConvertFrom-Json
+            $chunk = (Invoke-GithubRequest -Query "repos/$REPOSITORY/pulls/$ID/files?per_page=100&page=$i").Content | ConvertFrom-Json
+            $files += @($chunk)
         }
     }
     if ($Filter) { $files = $files | Where-Object { $_.status -ne 'removed' } }
@@ -131,7 +133,7 @@ function New-Issue {
         }
         if ($Milestone) { $params.Add('milestone', $Milestone) }
 
-        return Invoke-GithubRequest "repos/$REPOSITORY/issues" -Method 'Post' -Body $params
+        $resp = Invoke-GithubRequest "repos/$REPOSITORY/issues" -Method 'Post' -Body $params
     }
 }
 
@@ -145,7 +147,7 @@ function Close-Issue {
     #>
     param([Parameter(Mandatory)][Int] $ID)
 
-    return Invoke-GithubRequest -Query "repos/$REPOSITORY/issues/$ID" -Method Patch -Body @{ 'state' = 'closed' }
+    $resp = Invoke-GithubRequest -Query "repos/$REPOSITORY/issues/$ID" -Method Patch -Body @{ 'state' = 'closed' }
 }
 
 function Add-Label {
@@ -166,7 +168,7 @@ function Add-Label {
         [String[]] $Label
     )
 
-    return Invoke-GithubRequest -Query "repos/$REPOSITORY/issues/$ID/labels" -Method Post -Body @{ 'labels' = $Label }
+    $resp = Invoke-GithubRequest -Query "repos/$REPOSITORY/issues/$ID/labels" -Method Post -Body @{ 'labels' = $Label }
 }
 
 function Remove-Label {
@@ -310,7 +312,7 @@ function Get-LogURL {
         $logURL += "/job/$job_id"
     }
 
-    Write-LogInfo 'Log URL' $logURL
+    Write-Verbose "Log URL: $logURL"
 
     return $logURL
 }
