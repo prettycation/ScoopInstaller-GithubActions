@@ -21,7 +21,7 @@ function Write-LogInfo {
             Write-Host "INFO: $Summary"
         } elseif (($Message.Count -eq 1) -and ($Message[0] -isnot [Hashtable])) {
             # Simple non hashtable object and summary should be one liner
-            Write-Host "${Summary}: $Message"
+            Write-Host "${Summary}: $($Message)"
         } else {
             # Detailed output using format table
             Write-Host "Log of ${Summary}:"
@@ -103,7 +103,7 @@ function Initialize-NeededConfiguration {
 
     @('cache', 'buckets', 'modules', 'persist', 'shims', 'workspace') | ForEach-Object { New-Item (Join-Path $env:SCOOP $_) -Force -ItemType Directory | Out-Null }
 
-    $user = if ($env:USER_NAME) { $env:USER_NAME } else { 'github-actions[bot]' }
+    $user = if ($env:USER_NAME) { $env:USER_NAME } else { $DEFAULT_USERNAME }
     $email = if ($env:USER_EMAIL) { $env:USER_EMAIL } else { $DEFAULT_EMAIL }
     $rem = "https://${env:GITHUB_ACTOR}:$env:GITHUB_TOKEN@github.com/$env:GITHUB_REPOSITORY.git"
 
@@ -112,9 +112,6 @@ function Initialize-NeededConfiguration {
     git remote 'set-url' --push origin $rem
 
     scoop config USE_EXTERNAL_7ZIP $true
-
-    # Log all environment variables
-    # Write-LogInfo 'Environment' (Get-EnvironmentVariable)
 }
 
 function Get-Manifest {
@@ -253,9 +250,7 @@ function Test-NestedBucket {
         Open new issue and exit with non zero exit code otherwise.
     #>
 
-    if (Test-Path $MANIFESTS_LOCATION) {
-        Write-LogInfo 'Bucket contains nested bucket folder'
-    } else {
+    if (-not (Test-Path $MANIFESTS_LOCATION -PathType Container)) {
         Write-LogInfo 'Buckets without nested bucket folder are not supported.'
 
         $adopt = 'Adopt nested bucket structure'

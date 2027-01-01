@@ -1,0 +1,33 @@
+diff --git a/src/Action/Issue.psm1 b/src/Action/Issue.psm1
+index 6370bec..96e9ef9 100644
+--- a/src/Action/Issue.psm1
++++ b/src/Action/Issue.psm1
+@@ -110,4 +110,8 @@ function Test-Hash {
+                 Write-LogInfo 'Commiting fix directly'
++                Invoke-Git -GitArgs @('pull', '--rebase', 'origin', $masterBranch)
+                 Invoke-Git -GitArgs @('push')
+             } catch {
++                if ((Test-Path '.git/rebase-merge') -or (Test-Path '.git/rebase-apply')) {
++                    Invoke-Git -GitArgs @('rebase', '--abort')
++                }
+                 Write-LogInfo 'Direct push failed. Probably protected branch. Will try to create PR instead.'
+@@ -323,3 +327,3 @@ function Initialize-Issue {
+         ($null -eq $problematicVersion) -or
+-        ($null -eq $problem)
++        ($problem -notmatch 'hash check|download.*failed|(decompress|extract).*error')
+     ) {
+diff --git a/src/Helpers.psm1 b/src/Helpers.psm1
+index 7d9d60f..0b8c8c0 100644
+--- a/src/Helpers.psm1
++++ b/src/Helpers.psm1
+@@ -114,10 +114,2 @@ function Initialize-NeededConfiguration {
+     scoop config USE_EXTERNAL_7ZIP $true
+-    scoop install 'hub' -g
+-    if (-not $env:HUB_VERBOSE) {
+-        $env:HUB_VERBOSE = '1'
+-        [System.Environment]::SetEnvironmentVariable('HUB_VERBOSE', $env:HUB_VERBOSE, 'Machine')
+-    }
+-
+-    # Log all environment variables
+-    Write-LogInfo 'Environment' (Get-EnvironmentVariable)
+ }
