@@ -108,8 +108,12 @@ function Test-Hash {
             # Try direct push
             try {
                 Write-LogInfo 'Commiting fix directly'
+                Invoke-Git -GitArgs @('pull', '--rebase', 'origin', $masterBranch)
                 Invoke-Git -GitArgs @('push')
             } catch {
+                if ((Test-Path '.git/rebase-merge') -or (Test-Path '.git/rebase-apply')) {
+                    Invoke-Git -GitArgs @('rebase', '--abort')
+                }
                 Write-LogInfo 'Direct push failed. Probably protected branch. Will try to create PR instead.'
 
                 $branch = "$manifestNameAsInBucket-hash-fix-$(Get-Random -Maximum 258258258)"
@@ -321,7 +325,7 @@ function Initialize-Issue {
     $problematicName, $problematicVersion, $problem = Resolve-IssueTitle $title
     if (($null -eq $problematicName) -or
         ($null -eq $problematicVersion) -or
-        ($null -eq $problem)
+        ($problem -notmatch 'hash check|download.*failed|(decompress|extract).*error')
     ) {
         Write-LogInfo 'Not compatible issue title'
         return
